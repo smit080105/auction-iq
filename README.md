@@ -27,6 +27,26 @@ Raw averages and strike rates mislead in T20:
 - [ ] **Phase 3** — Claude Agent SDK agent with tools, FastAPI backend, dashboard
 - [ ] **Phase 4** — WPL and uncapped players (Syed Mushtaq Ali Trophy), Docker, live demo
 
+### Phase 2 auction data
+
+Auction results are separate from Cricsheet match data. Download the official IPL sold and
+unsold lists for the seasons currently available in the IPL archive (2021–2027):
+
+```bash
+auctioniq auction-data
+```
+
+The CSV is written to `data/auctions/ipl_auction_outcomes.csv`; it contains auction season,
+player, sold status, base and winning price in crore INR, team, player attributes, source player
+ID, and the source URL for each row. Retained players are not auction results and are excluded.
+Use `--from-season` and `--through-season` to fetch a smaller range.
+
+The official IPL archive used by this command does not provide complete auction lists before
+2021. Older seasons are intentionally not inferred from retained-player salaries or mixed into
+this file from unverified sources. The downloaded data stays local and is ignored by Git because
+the [IPL website terms](https://www.iplt20.com/terms-and-conditions) restrict redistribution
+without written permission. Verify those terms and obtain permission before sharing the CSV.
+
 ## Quick start
 
 ```bash

@@ -12,3 +12,4 @@ build/
 # Data is downloaded/built locally, not committed
 data/raw/
 data/processed/
+data/auctions/

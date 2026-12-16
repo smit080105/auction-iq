@@ -60,6 +60,10 @@ def main(argv: list[str] | None = None) -> int:
     p_b = sub.add_parser("build", help="Parse raw JSON into Parquet tables")
     p_b.add_argument("league", choices=sorted(LEAGUES))
 
+    p_a = sub.add_parser("auction-data", help="Download official IPL auction outcomes")
+    p_a.add_argument("--from-season", type=int, default=2021)
+    p_a.add_argument("--through-season", type=int, default=2027)
+
     p_p = sub.add_parser("profile", help="Show a player profile")
     p_p.add_argument("player")
     p_p.add_argument("--league", default="ipl", choices=sorted(LEAGUES))
@@ -80,7 +84,7 @@ def main(argv: list[str] | None = None) -> int:
                         format="%(levelname)s %(message)s")
 
     # Imported lazily so `--help` is fast.
-    from .data import download, pipeline
+    from .data import auctions, download, pipeline
     from .stats import profile as prof
 
     try:
@@ -91,6 +95,11 @@ def main(argv: list[str] | None = None) -> int:
             ds = pipeline.build(args.league)
             print(f"Built {args.league}: {len(ds.matches)} matches, {len(ds.deliveries):,} balls, "
                   f"{len(ds.players)} players, seasons {ds.seasons[0]}–{ds.seasons[-1]}")
+        elif args.cmd == "auction-data":
+            path, count = auctions.download_auction_history(
+                start_season=args.from_season, end_season=args.through_season
+            )
+            print(f"Saved {count:,} auction outcomes to {path}")
         elif args.cmd == "profile":
             ds = pipeline.load(args.league)
             p = prof.player_profile(ds, args.player, ref_season=args.as_of)
@@ -101,7 +110,7 @@ def main(argv: list[str] | None = None) -> int:
                                     min_balls=args.min_balls, top=args.top,
                                     ref_season=args.as_of)
             print(_table(rows))
-    except (FileNotFoundError, LookupError, ValueError) as e:
+    except (auctions.AuctionDataError, FileNotFoundError, LookupError, ValueError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
     return 0
