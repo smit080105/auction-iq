@@ -11,13 +11,14 @@ sys.path.insert(0, str(Path(__file__).parent))
 from auctioniq import config  # noqa: E402
 from auctioniq.data import pipeline  # noqa: E402
 
-from synthetic import hand_match, write_random_league  # noqa: E402
+from synthetic import hand_match, synthetic_auctions, write_random_league  # noqa: E402
 
 
 @pytest.fixture
 def data_dirs(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "RAW_DIR", tmp_path / "raw")
     monkeypatch.setattr(config, "PROCESSED_DIR", tmp_path / "processed")
+    monkeypatch.setattr(config, "AUCTION_DIR", tmp_path / "auctions")
     return tmp_path
 
 
@@ -34,3 +35,11 @@ def league_ds(tmp_path_factory):
     root = tmp_path_factory.mktemp("league")
     write_random_league(root / "raw" / "ipl")
     return pipeline.build("ipl", raw_root=root / "raw", out_root=root / "processed")
+
+
+@pytest.fixture(scope="session")
+def auction_frame(league_ds):
+    from auctioniq.valuation.features import auction_frame as build_frame
+
+    auctions, links = synthetic_auctions()
+    return build_frame(league_ds, auctions, links)

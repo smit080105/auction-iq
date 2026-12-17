@@ -169,3 +169,42 @@ def write_random_league(dest: Path, seasons=range(2019, 2025), per_season=20, se
             n += 1
             (dest / f"{100000 + n}.json").write_text(json.dumps(random_match(rng, s, i, squads)))
     return dest
+
+
+def synthetic_auctions(seasons=range(2021, 2025), seed=11):
+    """Auction outcomes for the random league's players, plus a few newcomers.
+
+    Better bowlers (higher index, see ``random_match``) are likelier to sell and to sell
+    above base, so a model using performance has real signal to find. Returns
+    ``(auctions, links)`` in the same shape as the official CSV and ``player_links.csv``.
+    """
+    rng = random.Random(seed)
+    rows, links = [], []
+    for season in seasons:
+        entries = [(f"{c} Player_{i}", f"id_{c}_Player_{i}", i) for c in "PQRS"
+                   for i in range(11)]
+        entries += [(f"Newcomer {season}{k}", None, 0) for k in range(6)]
+        for name, cid, skill in entries:
+            base = rng.choice([0.2, 0.2, 0.5, 1.0, 2.0])
+            quality = skill / 10 + rng.random() * 0.5
+            sold = rng.random() < 0.25 + 0.5 * quality
+            price = None
+            if sold:
+                contested = rng.random() < 0.2 + 0.6 * quality
+                price = round(base * (1 + 6 * quality * rng.random()), 2) if contested else base
+            sid = f"{name}-src"
+            rows.append({
+                "auction_season": season, "player_name": name,
+                "status": "sold" if sold else "unsold", "base_price_crore": base,
+                "sold_price_crore": price, "team": "Team P" if sold else "",
+                "role": "Bowler" if skill >= 6 else "Batter", "nationality": "India",
+                "is_overseas": skill % 3 == 0, "capped": skill > 4, "rtm_used": False,
+                "source_player_id": sid, "source_url": "synthetic",
+            })
+            links.append({"auction_season": season, "source_player_id": sid,
+                          "player_name": name, "cricsheet_id": cid,
+                          "cricsheet_name": name if cid else None,
+                          "link_method": "alias" if cid else "no_ipl_record"})
+    import pandas as pd
+
+    return pd.DataFrame(rows), pd.DataFrame(links)

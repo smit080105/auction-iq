@@ -56,21 +56,33 @@ def _player_season_phase(ds: Dataset) -> tuple[pd.DataFrame, pd.DataFrame]:
     return bat, bowl
 
 
-def runs_above_average(ds: Dataset) -> tuple[pd.DataFrame, pd.DataFrame]:
+def runs_above_average(
+    ds: Dataset, wicket_value: float | dict[str, float] | None = None
+) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Per (player, season, phase) batting and bowling runs above average.
 
     Batting RAA  = runs − expected runs − (outs − expected outs) × wicket value
     Bowling RAA  = (expected runs − runs conceded) + (wickets − expected wickets) × wicket value
+
+    ``wicket_value`` is one number or a ``{phase: runs}`` mapping (default:
+    ``config.WICKET_RUN_VALUE``); a wicket costs far more in the powerplay than at the death.
     """
-    wv = config.WICKET_RUN_VALUE
+    wv_cfg = config.WICKET_RUN_VALUE if wicket_value is None else wicket_value
     bat, bowl = _player_season_phase(ds)
+    if isinstance(wv_cfg, dict):
+        missing = set(bat["phase"]) - set(wv_cfg)
+        if missing:
+            raise ValueError(f"No wicket value for phases {sorted(missing)}")
+        wv, wv_bowl = bat["phase"].map(wv_cfg), bowl["phase"].map(wv_cfg)
+    else:
+        wv = wv_bowl = float(wv_cfg)
     bat["exp_runs"] = bat["balls"] * bat["bat_rpb"]
     bat["exp_outs"] = bat["balls"] * bat["bat_opb"]
     bat["raa"] = (bat["runs"] - bat["exp_runs"]) - (bat["outs"] - bat["exp_outs"]) * wv
 
     bowl["exp_runs"] = bowl["balls"] * bowl["bowl_rpb"]
     bowl["exp_wkts"] = bowl["balls"] * bowl["bowl_wpb"]
-    bowl["raa"] = (bowl["exp_runs"] - bowl["runs"]) + (bowl["wkts"] - bowl["exp_wkts"]) * wv
+    bowl["raa"] = (bowl["exp_runs"] - bowl["runs"]) + (bowl["wkts"] - bowl["exp_wkts"]) * wv_bowl
     return bat, bowl
 
 

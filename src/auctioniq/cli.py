@@ -4,6 +4,14 @@
     auctioniq build ipl             # parse JSON -> Parquet
     auctioniq profile "JJ Bumrah"   # full player profile
     auctioniq top --kind bowling --phase death --min-balls 200
+
+    auctioniq download register     # Cricsheet people register (for name linking)
+    auctioniq auction-data          # official IPL auction outcomes
+    auctioniq link                  # link auction names to Cricsheet IDs
+    auctioniq value "Rishabh Pant"  # fair value and expected price
+    auctioniq auction-board --season 2025
+    auctioniq backtest              # walk-forward accuracy vs baselines
+    auctioniq calibrate             # re-derive the rating constants from data
 """
 
 from __future__ import annotations
@@ -14,6 +22,8 @@ import logging
 import sys
 
 from .config import LEAGUES
+
+DOWNLOADS = sorted([*LEAGUES, "register"])
 
 
 def _table(rows: list[dict]) -> str:
@@ -48,14 +58,50 @@ def _print_profile(p: dict) -> None:
         print(_table(sec["by_season"]))
 
 
+def _print_valuation(v: dict) -> None:
+    perf, val = v["performance"], v["valuation"]
+    flags = ", ".join(f for f, on in (("overseas", v["is_overseas"]), ("capped", v["capped"]))
+                      if on) or "Indian, uncapped"
+    print(f"\n{v['player']} - {v['auction_season']} auction  ({v['role']}, {flags}, "
+          f"base {v['base_price_crore']} cr)")
+    if perf["has_ipl_record"]:
+        print(f"IPL record before the auction: {perf['ipl_matches_before']} matches; "
+              f"batting {perf['batting_raa_per_100']:+} and bowling "
+              f"{perf['bowling_raa_per_100']:+} runs above average per 100 balls")
+        print(f"Projected {perf['expected_balls_faced']} balls faced and "
+              f"{perf['expected_balls_bowled']} bowled a season -> "
+              f"{perf['runs_above_replacement']} runs above replacement")
+    else:
+        print("No IPL record: valued on base price and attributes only.")
+    fair = "n/a" if val["fair_value_crore"] is None else f"{val['fair_value_crore']} cr"
+    lo, hi = val["price_range_80pct_crore"]
+    print(f"\n  Fair value (performance only)  {fair}")
+    print(f"  Chance of being sold           {val['p_sold']:.0%}")
+    print(f"  Chance of a bidding war        {val['p_bidding_war_if_sold']:.0%} "
+          "(price above base, if sold)")
+    print(f"  Expected price if sold         {val['expected_price_if_sold_crore']} cr "
+          f"(80% range {lo}-{hi} cr)")
+    if "actual" in v and v["actual"]["status"]:
+        a = v["actual"]
+        what = (f"sold to {a['team']} for {a['price_crore']} cr" if a["status"] == "sold"
+                else "went unsold")
+        print(f"  Actual                         {what}")
+    avg = v["average_entry"]
+    print(f"\nWhat moved the price, vs an average entry ({avg['p_bidding_war']:.0%} chance of a "
+          f"bidding war, x{avg['premium_if_contested']} base if contested):")
+    print(_table([{"feature": f["feature"], "bidding-war odds": f"x{f['bidding_war_odds']}",
+                   "premium if contested": f"x{f['premium_factor']}"}
+                  for f in v["price_drivers"]]))
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="auctioniq", description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("-v", "--verbose", action="store_true")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
-    p_dl = sub.add_parser("download", help="Download Cricsheet data")
-    p_dl.add_argument("league", choices=sorted(LEAGUES))
+    p_dl = sub.add_parser("download", help="Download Cricsheet data (a league or the register)")
+    p_dl.add_argument("league", choices=DOWNLOADS)
 
     p_b = sub.add_parser("build", help="Parse raw JSON into Parquet tables")
     p_b.add_argument("league", choices=sorted(LEAGUES))
@@ -79,16 +125,52 @@ def main(argv: list[str] | None = None) -> int:
     p_t.add_argument("--top", type=int, default=15)
     p_t.add_argument("--as-of", type=int, default=None)
 
+    sub.add_parser("link", help="Link auction-list names to Cricsheet player IDs")
+
+    sub.add_parser("calibrate", help="Derive wicket value, half-life and shrinkage from data")
+
+    p_v = sub.add_parser("value", help="Fair value and expected auction price for a player")
+    p_v.add_argument("player")
+    p_v.add_argument("--season", type=int, default=None,
+                     help="Auction season (default: the player's latest auction)")
+    p_v.add_argument("--base-price", type=float, default=None,
+                     help="Base price in crore, for a what-if or a future auction")
+    p_v.add_argument("--overseas", action=argparse.BooleanOptionalAction, default=None)
+    p_v.add_argument("--capped", action=argparse.BooleanOptionalAction, default=None)
+    p_v.add_argument("--role", choices=["batter", "bowler", "all-rounder", "wicketkeeper"])
+    p_v.add_argument("--json", action="store_true")
+
+    p_ab = sub.add_parser("auction-board", help="Predictions vs outcomes for one auction")
+    p_ab.add_argument("--season", type=int, required=True)
+    p_ab.add_argument("--sort", default="expected",
+                      choices=["expected", "fair", "gap", "actual", "p_sold"])
+    p_ab.add_argument("--top", type=int, default=25)
+    p_ab.add_argument("--sold-only", action="store_true")
+    p_ab.add_argument("--json", action="store_true")
+
+    p_bt = sub.add_parser("backtest", help="Walk-forward backtest of the valuation model")
+    p_bt.add_argument("--out", default=None,
+                      help="CSV for every prediction (default: data/auctions/backtest.csv)")
+    p_bt.add_argument("--json", action="store_true")
+
     args = parser.parse_args(argv)
+    # Windows consoles may not encode every character in player names or output.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="replace")
     logging.basicConfig(level=logging.INFO if args.verbose else logging.WARNING,
                         format="%(levelname)s %(message)s")
 
     # Imported lazily so `--help` is fast.
-    from .data import auctions, download, pipeline
+    from . import config
+    from .data import auctions, download, linking, pipeline
     from .stats import profile as prof
 
     try:
-        if args.cmd == "download":
+        if args.cmd == "download" and args.league == "register":
+            dest = download.download_register()
+            print(f"Downloaded the Cricsheet register to {dest}")
+        elif args.cmd == "download":
             dest = download.download_league(args.league)
             print(f"Downloaded {args.league} to {dest}")
         elif args.cmd == "build":
@@ -110,6 +192,53 @@ def main(argv: list[str] | None = None) -> int:
                                     min_balls=args.min_balls, top=args.top,
                                     ref_season=args.as_of)
             print(_table(rows))
+        elif args.cmd == "link":
+            links = linking.build_links(pipeline.load("ipl"))
+            counts = links["link_method"].value_counts()
+            print(f"Linked {links['cricsheet_id'].notna().sum():,} of {len(links):,} auction "
+                  f"entries to Cricsheet IDs -> {config.AUCTION_DIR / 'player_links.csv'}")
+            print(_table([{"method": k, "entries": int(v)} for k, v in counts.items()]))
+        elif args.cmd == "calibrate":
+            from .stats import calibrate
+
+            ds = pipeline.load("ipl")
+            wv = calibrate.wicket_run_value(ds)
+            print("Run value of a wicket (first-innings run expectancy):")
+            print(_table([wv]))
+            tuned = calibrate.tune_rating_params(ds)
+            tuned.pop("grid")
+            print("\nRecency half-life and shrinkage (next-season prediction error):")
+            print(json.dumps(tuned, indent=2))
+            print("\nCopy any values you accept into src/auctioniq/config.py.")
+        elif args.cmd in ("value", "auction-board", "backtest"):
+            from .valuation import report
+
+            ds = pipeline.load("ipl")
+            frame = report.load_frame(ds)
+            if args.cmd == "value":
+                v = report.value_player(ds, args.player, season=args.season, frame=frame,
+                                        base_price=args.base_price, overseas=args.overseas,
+                                        capped=args.capped, role=args.role)
+                print(json.dumps(v, indent=2)) if args.json else _print_valuation(v)
+            elif args.cmd == "auction-board":
+                b = report.auction_board(ds, args.season, frame=frame, sort=args.sort,
+                                         top=args.top, sold_only=args.sold_only)
+                if args.json:
+                    print(json.dumps(b, indent=2))
+                else:
+                    trained = b["model"]["train_seasons"]
+                    print(f"{args.season} auction: model trained on {trained[0]}-{trained[-1]}")
+                    print(_table(b["players"]))
+            else:
+                from pathlib import Path
+
+                out = Path(args.out) if args.out else config.AUCTION_DIR / "backtest.csv"
+                r = report.backtest_report(ds, frame=frame, out=out)
+                if args.json:
+                    print(json.dumps(r, indent=2))
+                else:
+                    print(_table(r["metrics"]))
+                    print(f"\nEvery prediction saved to {out}")
     except (auctions.AuctionDataError, FileNotFoundError, LookupError, ValueError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 1

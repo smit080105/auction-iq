@@ -22,6 +22,12 @@ LEAGUES: dict[str, str] = {
     "smat": "https://cricsheet.org/downloads/sma_json.zip",
 }
 
+# Cricsheet people register: IDs plus alternative names, used to link auction lists.
+REGISTER_FILES: dict[str, str] = {
+    "people.csv": "https://cricsheet.org/register/people.csv",
+    "names.csv": "https://cricsheet.org/register/names.csv",
+}
+
 # T20 phases, by 0-based over number.
 PHASES: dict[str, range] = {
     "powerplay": range(0, 6),
@@ -34,12 +40,25 @@ BOWLER_WICKET_KINDS = frozenset(
     {"bowled", "caught", "caught and bowled", "lbw", "stumped", "hit wicket"}
 )
 
-# --- Modelling assumptions (calibrated in Phase 2) -------------------------------------------
-# Recency: a season's weight halves every RECENCY_HALF_LIFE seasons.
-RECENCY_HALF_LIFE = 2.0
+# --- Rating constants -------------------------------------------------------------------------
+# Calibrated on IPL 2008-2026 with `auctioniq calibrate` (see stats/calibrate.py); re-run it
+# after adding seasons. Values are rounded; the search grid is coarse on purpose.
+#
+# Recency: a season's weight halves every RECENCY_HALF_LIFE seasons. Chosen by next-season
+# prediction error; the error is flat between 2 and 4, so this is not a sensitive choice.
+RECENCY_HALF_LIFE = 3.0
 # Empirical-Bayes shrinkage: a player's rate is blended with the league rate as if the
-# player had this many extra balls at league average. Bigger = more sceptical of small samples.
-SHRINK_BALLS_BATTING = 120
-SHRINK_BALLS_BOWLING = 120
-# Approximate run value of one wicket in T20, used in bowling runs-above-average.
-WICKET_RUN_VALUE = 6.0
+# player had this many extra balls at league average. One season of T20 data is noisy, so
+# the out-of-sample optimum is strong shrinkage (about two seasons' worth of balls).
+SHRINK_BALLS_BATTING = 600
+SHRINK_BALLS_BOWLING = 800
+# Run value of one wicket by phase, from a first-innings run-expectancy table: the runs a
+# side is expected to lose when a wicket falls at that point. Early wickets cost far more.
+WICKET_RUN_VALUE: dict[str, float] = {"powerplay": 9.0, "middle": 6.5, "death": 2.0}
+
+# --- Valuation -----------------------------------------------------------------------------
+# Auction seasons with a mega auction (every franchise rebuilds; prices behave differently).
+# 2028 assumes the usual three-year cycle; update it if the schedule changes.
+MEGA_AUCTION_SEASONS = frozenset({2018, 2022, 2025, 2028})
+# L2 penalty for the price and sale models (on standardised features). Chosen by backtest.
+RIDGE_PENALTY = 10.0

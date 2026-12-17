@@ -1,0 +1,51 @@
+# Hand-checked links from auction-list names to Cricsheet IDs, for names the automatic rules
+# get wrong or cannot settle. An empty cricsheet_id means "no IPL ball-by-ball record".
+# auction_season and source_player_id are optional; when given, the row applies only to that
+# auction season and/or IPL-site player ID (needed when two players share a name).
+player_name,auction_season,source_player_id,cricsheet_id,note
+Sanjay Yadav,,,33ffc3dd,R Sanjay Yadav (MI 2022) - not SA Yadav (Suryakumar)
+Sonu Yadav,,,,not SA Yadav
+Siddharth Yadav,,,,not SA Yadav
+Sachin Yadav,,,,not SA Yadav
+Ajay Yadav,,,,AS Yadav is a 2008 Deccan player
+Amit Yadav,,,,AS Yadav is a 2008 Deccan player
+Kuldip Yadav,,,030f3089,K Yadav (RR 2021-23)
+Kartik Yadav,,,,K Yadav is Kuldip Yadav
+Mangesh Yadav,,,,MP Yadav is Mayank Yadav
+Rahul Sharma,,,5d9a1a73,R Sharma - leg-spinner (2010-14)
+Ravi Sharma,,,,R Sharma is Rahul Sharma
+Rituraj Sharma,,,,R Sharma is Rahul Sharma
+Bharat Sharma,,,,KS Bharat is Kona Srikar Bharat
+Karan Sharma,,,39ed0d2f,KS Sharma (LSG 2022-23)
+Karn Sharma,,,119678fd,KV Sharma (Karn Vinod Sharma)
+Rahul Singh,,,,RP Singh is Rudra Pratap Singh
+Rajandeep Singh,,,,
+Rajeev Singh,,,,
+Avinash Singh,,,,
+Anunay Singh,,,,A Singh is a 2009-12 RR player
+Adarsh Singh,,,,
+Aryaman Singh,,,,
+Shashank Singh,2024,59919,26989d80,sold to PBKS in 2024; same player as SRH 2022
+Shashank Singh,2024,190,,a different Shashank Singh in the 2024 unsold list
+Mohammed Kaif,,,,M Kaif is the 2008-12 batter
+Sarfaraz Khan,,,f088b960,SN Khan (Sarfaraz Naushad Khan)
+Sabir Khan,,,,SN Khan is Sarfaraz Khan
+Shoaib Khan,,,,SN Khan is Sarfaraz Khan
+Salman Khan,,,,SN Khan is Sarfaraz Khan
+Shubham Rana,,,,S Rana is a 2011-14 RCB player
+Siddhant Rana,,,,S Rana is a 2011-14 RCB player
+Hemang Patel,,,,HV Patel is Harshal Patel
+Rahul Kumar,,,,not KL Rahul
+Varun Choudhary,,,,not CV Varun (Varun Chakaravarthy)
+Aniket Choudhary,,,18e6906e,A Choudhary (RCB 2017)
+Akash Choudhary,,,,A Choudhary is Aniket Choudhary
+Abhay Choudhary,,,,A Choudhary is Aniket Choudhary
+Sijomon Joseph,,,,S Joseph is Shamar Joseph
+Syed Khaleel Ahmed,,,a2f46292,KK Ahmed
+Prasidh Krishna,,,85e0cf10,M Prasidh Krishna
+Rasikh Dar,,,b8527c3d,Rasikh Salam (Dar)
+Auqib Dar,,,7c3c0337,Auqib Nabi (Dar)
+Dushmanta Chameera,,,327b58d3,PVD Chameera
+Asad Jamil Ahmed,,,,AN Ahmed is Abu Nechim Ahmed
+Shahrukh Khan,,,7dcb9bc9,M Shahrukh Khan
+Jamie Overton,,,59559bc2,J Overton (register wrongly lists 'Craig Overton' as his alias)
