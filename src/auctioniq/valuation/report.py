@@ -138,12 +138,12 @@ def _hypothetical_entry(ds, query, season, listed, base_price, overseas, capped,
     if not listed.empty:
         row = listed.iloc[[0]].copy()
     else:
+        p = resolve_player(ds, query)  # raises if the name isn't in the match data either
         if base_price is None:
             raise LookupError(
-                f"{query!r} is not in the {season} auction list; pass a base price to value "
-                f"them hypothetically."
+                f"{p['name']} is not in the {season} auction list; pass a base price to "
+                f"value them hypothetically."
             )
-        p = resolve_player(ds, query)
         row = pd.DataFrame([{
             "auction_season": season, "player_name": p["name"], "status": None,
             "base_price_crore": base_price, "sold_price_crore": None, "team": None,

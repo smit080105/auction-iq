@@ -64,6 +64,17 @@ auctioniq calibrate                                  # re-derive the rating cons
 Every command takes `--json` where it makes sense; the same functions
 (`valuation/report.py`) will be the Phase 3 agent's tools.
 
+### Web app
+
+```bash
+pip install -e ".[web]"       # FastAPI + uvicorn (already included in .[dev])
+auctioniq serve               # open http://localhost:8000
+```
+
+Tabs for valuing a player (including what-ifs for a future auction), each auction's board of
+predictions vs outcomes, leaderboards, full player stats and the backtest. The JSON API it
+uses is documented at http://localhost:8000/docs.
+
 ### Auction data
 
 The CSV is written to `data/auctions/ipl_auction_outcomes.csv`; it contains auction season,
@@ -100,6 +111,9 @@ src/auctioniq/
     model.py         # fair value, P(sold), two-part price model (NumPy)
     backtest.py      # walk-forward backtest with baselines
     report.py        # JSON-ready valuation views (future agent tools)
+  web/
+    app.py           # FastAPI app: JSON API + `auctioniq serve`
+    index.html       # browser UI (no build step)
 tests/
   synthetic.py       # hand-built match, random league and synthetic auctions
 ```

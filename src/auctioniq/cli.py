@@ -12,6 +12,7 @@
     auctioniq auction-board --season 2025
     auctioniq backtest              # walk-forward accuracy vs baselines
     auctioniq calibrate             # re-derive the rating constants from data
+    auctioniq serve                 # web app at http://localhost:8000
 """
 
 from __future__ import annotations
@@ -153,6 +154,10 @@ def main(argv: list[str] | None = None) -> int:
                       help="CSV for every prediction (default: data/auctions/backtest.csv)")
     p_bt.add_argument("--json", action="store_true")
 
+    p_s = sub.add_parser("serve", help="Run the web app (http://localhost:8000)")
+    p_s.add_argument("--host", default="127.0.0.1")
+    p_s.add_argument("--port", type=int, default=8000)
+
     args = parser.parse_args(argv)
     # Windows consoles may not encode every character in player names or output.
     for stream in (sys.stdout, sys.stderr):
@@ -198,6 +203,15 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Linked {links['cricsheet_id'].notna().sum():,} of {len(links):,} auction "
                   f"entries to Cricsheet IDs -> {config.AUCTION_DIR / 'player_links.csv'}")
             print(_table([{"method": k, "entries": int(v)} for k, v in counts.items()]))
+        elif args.cmd == "serve":
+            try:
+                from .web.app import serve
+            except ImportError:
+                print('error: the web app needs extra packages: pip install -e ".[web]"',
+                      file=sys.stderr)
+                return 1
+            print(f"AuctionIQ running at http://{args.host}:{args.port}  (Ctrl+C to stop)")
+            serve(host=args.host, port=args.port)
         elif args.cmd == "calibrate":
             from .stats import calibrate
 

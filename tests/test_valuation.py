@@ -177,3 +177,51 @@ def test_cli_end_to_end(data_dirs, league_ds, capsys):
     assert main(["backtest"]) == 0
     assert (config.AUCTION_DIR / "backtest.csv").exists()
     assert main(["value", "Nobody Atall", "--season", "2024"]) == 1
+
+
+def test_web_api(data_dirs, league_ds):
+    pytest.importorskip("fastapi")
+    from fastapi.testclient import TestClient
+
+    from auctioniq import config
+    from auctioniq.data import pipeline
+    from auctioniq.web.app import create_app
+
+    from synthetic import synthetic_auctions
+
+    pipeline.save(league_ds)
+    auctions, links = synthetic_auctions()
+    config.AUCTION_DIR.mkdir(parents=True)
+    auctions.to_csv(config.AUCTION_DIR / "ipl_auction_outcomes.csv", index=False)
+    links.to_csv(config.AUCTION_DIR / "player_links.csv", index=False)
+    client = TestClient(create_app())
+
+    assert "AuctionIQ" in client.get("/").text
+    meta = client.get("/api/meta").json()
+    assert meta["auction_seasons"] == [2021, 2022, 2023, 2024] and meta["next_auction"] == 2025
+    names = [h["name"] for h in client.get("/api/players", params={"q": "Player_9"}).json()]
+    assert "P Player_9" in names
+
+    v = client.get("/api/value", params={"player": "P Player_9", "season": 2024}).json()
+    assert v["valuation"]["p_sold"] is not None
+    what_if = client.get("/api/value", params={"player": "P Player_9", "season": 2025,
+                                               "base_price": 1.5, "overseas": True}).json()
+    assert what_if["base_price_crore"] == 1.5 and what_if["is_overseas"]
+
+    board = client.get("/api/auction-board", params={"season": 2023, "top": 5}).json()
+    assert len(board["players"]) == 5
+    assert client.get("/api/profile", params={"player": "P Player_10"}).json()["role"] == "bowler"
+    lb = client.get("/api/leaderboard", params={"kind": "bowling", "min_balls": 30}).json()
+    assert len(lb) > 0
+    assert {m["method"] for m in client.get("/api/backtest").json()["metrics"]} == {
+        "model", "tier", "base"}
+
+    # Errors come back as HTTP errors with a message, not as server crashes.
+    r = client.get("/api/value", params={"player": "Nobody Atall", "season": 2024})
+    assert r.status_code == 404 and r.json()["detail"] == "No player matching 'Nobody Atall'"
+    r = client.get("/api/value", params={"player": "P Player_9", "season": 2025})
+    assert r.status_code == 404 and "base price" in r.json()["detail"]
+    too_early = client.get("/api/value", params={"player": "P Player_9", "season": 2021})
+    assert too_early.status_code == 400
+    assert client.get("/api/auction-board", params={"season": 2030}).status_code == 404
+    assert client.get("/api/leaderboard", params={"kind": "fielding"}).status_code == 422

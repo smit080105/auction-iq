@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AuctionIQ</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --ink: #1d2330; --muted: #5d6677; --line: #e2e5eb;
+    --accent: #2f5fd0; --accent-soft: #e8eefb; --good: #1f8a5b; --bad: #c0392b; --warn: #b7791f;
+    --mark-fair: #1f8a5b; --mark-exp: #2f5fd0; --mark-act: #1d2330;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12151b; --panel: #1b2029; --ink: #e6e9ef; --muted: #9aa3b5; --line: #2b3240;
+      --accent: #7ea2ff; --accent-soft: #23304d; --good: #4cc38a; --bad: #ff7b6b; --warn: #e5b558;
+      --mark-fair: #4cc38a; --mark-exp: #7ea2ff; --mark-act: #e6e9ef;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+         background: var(--bg); color: var(--ink); }
+  header { background: var(--panel); border-bottom: 1px solid var(--line); }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 0 20px; }
+  .top { display: flex; align-items: baseline; gap: 14px; padding: 16px 0 6px; flex-wrap: wrap; }
+  .top h1 { font-size: 22px; margin: 0; letter-spacing: -0.01em; }
+  .top .sub { color: var(--muted); font-size: 13px; }
+  nav { display: flex; gap: 4px; flex-wrap: wrap; }
+  nav button { background: none; border: 0; border-bottom: 2px solid transparent; color: var(--muted);
+               padding: 10px 12px; font: inherit; cursor: pointer; }
+  nav button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent);
+                                     font-weight: 600; }
+  main { padding: 22px 0 60px; }
+  section[hidden] { display: none; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+          padding: 18px 20px; margin-bottom: 16px; }
+  .form { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; }
+  label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+  input, select { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line);
+                  border-radius: 7px; padding: 7px 10px; min-width: 90px; }
+  input[type=checkbox] { min-width: 0; }
+  label.check { flex-direction: row; align-items: center; gap: 6px; padding-bottom: 8px; }
+  .wide { min-width: 260px; }
+  button.go { background: var(--accent); color: #fff; border: 0; border-radius: 7px; padding: 8px 16px;
+              font: inherit; font-weight: 600; cursor: pointer; }
+  button.go:disabled { opacity: .6; cursor: wait; }
+  details { margin-top: 12px; }
+  summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+  .hint { color: var(--muted); font-size: 13px; margin: 8px 0 0; }
+  .error { color: var(--bad); }
+  h2 { font-size: 20px; margin: 0 0 2px; }
+  h3 { font-size: 15px; margin: 18px 0 8px; }
+  .meta { color: var(--muted); font-size: 13px; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px;
+           margin: 16px 0; }
+  .tile { border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; }
+  .tile .k { font-size: 12px; color: var(--muted); }
+  .tile .v { font-size: 24px; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .tile .s { font-size: 12px; color: var(--muted); }
+  .outcome { padding: 10px 14px; border-radius: 8px; background: var(--accent-soft); margin: 4px 0 12px; }
+  /* price scale */
+  .scale { position: relative; height: 54px; margin: 18px 6px 6px; }
+  .scale .axis { position: absolute; left: 0; right: 0; top: 24px; height: 2px; background: var(--line); }
+  .scale .band { position: absolute; top: 18px; height: 14px; background: var(--accent-soft);
+                 border: 1px solid var(--accent); border-radius: 4px; }
+  .scale .mark { position: absolute; top: 12px; width: 2px; height: 26px; transform: translateX(-1px); }
+  .scale .mark span { position: absolute; top: -16px; left: 50%; transform: translateX(-50%);
+                      font-size: 11px; white-space: nowrap; color: var(--muted); }
+  .scale .tick { position: absolute; top: 34px; font-size: 11px; color: var(--muted);
+                 transform: translateX(-50%); }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px;
+              vertical-align: -1px; }
+  /* tables */
+  .tablewrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th { font-size: 12px; color: var(--muted); font-weight: 600; position: sticky; top: 0;
+       background: var(--panel); }
+  td.num, th.num { text-align: right; }
+  tr.clickable { cursor: pointer; }
+  tr.clickable:hover td { background: var(--accent-soft); }
+  .up { color: var(--good); } .down { color: var(--bad); }
+  .pill { display: inline-block; padding: 1px 8px; border-radius: 99px; font-size: 12px;
+          background: var(--accent-soft); color: var(--ink); }
+  .pill.unsold { background: transparent; border: 1px solid var(--line); color: var(--muted); }
+  /* driver bars */
+  .bar { position: relative; height: 10px; width: 140px; background: transparent; }
+  .bar .mid { position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1px; background: var(--line); }
+  .bar .fill { position: absolute; top: 0; height: 10px; border-radius: 2px; }
+  .loading { color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="top">
+      <h1>AuctionIQ</h1>
+      <span class="sub" id="meta">IPL player ratings, fair value and expected auction price</span>
+    </div>
+    <nav role="tablist">
+      <button role="tab" data-tab="value" aria-selected="true">Value a player</button>
+      <button role="tab" data-tab="board">Auction board</button>
+      <button role="tab" data-tab="leaders">Leaderboards</button>
+      <button role="tab" data-tab="stats">Player stats</button>
+      <button role="tab" data-tab="backtest">Backtest</button>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <!-- Value a player -->
+  <section id="tab-value">
+    <div class="card">
+      <form class="form" id="value-form">
+        <label>Player
+          <input class="wide" id="v-player" list="player-list" placeholder="e.g. Rishabh Pant"
+                 autocomplete="off" required>
+        </label>
+        <label>Auction
+          <select id="v-season"><option value="">Latest for player</option></select>
+        </label>
+        <button class="go" type="submit">Value</button>
+      </form>
+      <details>
+        <summary>What-if: change attributes (required for an auction with no list yet)</summary>
+        <div class="form" style="margin-top:10px">
+          <label>Base price (cr) <input id="v-base" type="number" step="0.05" min="0.05" max="50"></label>
+          <label>Overseas <select id="v-overseas"><option value="">as listed</option>
+            <option value="true">yes</option><option value="false">no</option></select></label>
+          <label>Capped <select id="v-capped"><option value="">as listed</option>
+            <option value="true">yes</option><option value="false">no</option></select></label>
+          <label>Role <select id="v-role"><option value="">as listed</option>
+            <option>batter</option><option>bowler</option><option>all-rounder</option>
+            <option>wicketkeeper</option></select></label>
+        </div>
+      </details>
+      <datalist id="player-list"></datalist>
+      <p class="hint">Use the name from the auction list (e.g. "Mitchell Starc") or Cricsheet
+        (e.g. "MA Starc"). Every valuation uses only data from before that auction.</p>
+    </div>
+    <div id="value-out"></div>
+  </section>
+
+  <!-- Auction board -->
+  <section id="tab-board" hidden>
+    <div class="card">
+      <form class="form" id="board-form">
+        <label>Auction <select id="b-season"></select></label>
+        <label>Sort by <select id="b-sort">
+          <option value="expected">Expected price</option><option value="actual">Actual price</option>
+          <option value="fair">Fair value</option><option value="gap">Fair value − expected</option>
+          <option value="p_sold">Chance of being sold</option></select></label>
+        <label>Show <select id="b-top"><option>25</option><option selected>50</option>
+          <option>100</option><option value="1000">all</option></select></label>
+        <label class="check"><input type="checkbox" id="b-sold"> Sold only</label>
+        <button class="go" type="submit">Show</button>
+      </form>
+      <p class="hint">Predictions come from a model trained only on earlier auctions. Click a row
+        for the full valuation.</p>
+    </div>
+    <div id="board-out"></div>
+  </section>
+
+  <!-- Leaderboards -->
+  <section id="tab-leaders" hidden>
+    <div class="card">
+      <form class="form" id="leaders-form">
+        <label>Discipline <select id="l-kind"><option value="batting">Batting</option>
+          <option value="bowling">Bowling</option></select></label>
+        <label>Phase <select id="l-phase"><option value="all">Whole innings</option>
+          <option value="powerplay">Powerplay (1–6)</option><option value="middle">Middle (7–15)</option>
+          <option value="death">Death (16–20)</option></select></label>
+        <label>Rank by <select id="l-metric">
+          <option value="raa_per_100">Runs above average per 100 balls</option>
+          <option value="rate">Strike rate / economy (shrunk)</option></select></label>
+        <label>Min. balls <input id="l-min" type="number" value="300" min="0" step="10"></label>
+        <label>As of season <select id="l-asof"><option value="">latest</option></select></label>
+        <button class="go" type="submit">Rank</button>
+      </form>
+      <p class="hint">Ratings compare each ball with the league average for that season and phase,
+        weight recent seasons more, and pull small samples toward average.</p>
+    </div>
+    <div id="leaders-out"></div>
+  </section>
+
+  <!-- Player stats -->
+  <section id="tab-stats" hidden>
+    <div class="card">
+      <form class="form" id="stats-form">
+        <label>Player (Cricsheet name)
+          <input class="wide" id="s-player" list="player-list" placeholder="e.g. JJ Bumrah"
+                 autocomplete="off" required></label>
+        <label>As of season <select id="s-asof"><option value="">latest</option></select></label>
+        <button class="go" type="submit">Show</button>
+      </form>
+    </div>
+    <div id="stats-out"></div>
+  </section>
+
+  <!-- Backtest -->
+  <section id="tab-backtest" hidden>
+    <div class="card">
+      <p style="margin:0">Each auction from the second onward is predicted by a model trained on
+        earlier auctions only, then compared with what happened. <b>Base</b> predicts the base
+        price; <b>tier</b> uses earlier players in the same base-price tier and overseas group.</p>
+      <p class="hint">Lower is better for errors and Brier; higher for "within 2×", rank
+        correlation and AUC.</p>
+    </div>
+    <div id="backtest-out"><p class="loading">Open this tab to run the backtest (a few seconds).</p></div>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) =>
+  ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+const cr = (v) => v == null ? "–" : `${Number(v).toFixed(2)} cr`;
+const pct = (v) => v == null ? "–" : `${Math.round(v * 100)}%`;
+const num = (v, d = 2) => v == null ? "–" : Number(v).toFixed(d);
+
+async function api(path, params = {}) {
+  const qs = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== "" && v != null));
+  const res = await fetch(`${path}?${qs}`);
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.detail || `${res.status} ${res.statusText}`);
+  return body;
+}
+
+async function run(button, out, task) {
+  const btn = button instanceof HTMLElement ? button : null;
+  if (btn) btn.disabled = true;
+  out.innerHTML = '<p class="loading">Working…</p>';
+  try { await task(); }
+  catch (e) { out.innerHTML = `<div class="card error">${esc(e.message)}</div>`; }
+  finally { if (btn) btn.disabled = false; }
+}
+
+function table(rows, cols, opts = {}) {
+  if (!rows.length) return '<p class="meta">No rows.</p>';
+  const head = cols.map((c) => `<th class="${c.num ? "num" : ""}">${esc(c.label)}</th>`).join("");
+  const body = rows.map((r, i) => {
+    const cells = cols.map((c) => {
+      const raw = c.get ? c.get(r) : r[c.key];
+      const html = c.html ? raw : esc(raw ?? "–");
+      return `<td class="${c.num ? "num" : ""}">${html}</td>`;
+    }).join("");
+    const attrs = opts.onRow ? ` class="clickable" data-i="${i}"` : "";
+    return `<tr${attrs}>${cells}</tr>`;
+  }).join("");
+  return `<div class="tablewrap"><table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
+}
+
+function bindRows(container, rows, onRow) {
+  container.querySelectorAll("tr.clickable").forEach((tr) =>
+    tr.addEventListener("click", () => onRow(rows[Number(tr.dataset.i)])));
+}
+
+/* ---------- tabs ---------- */
+let backtestLoaded = false;
+function showTab(name) {
+  document.querySelectorAll("nav button").forEach((b) =>
+    b.setAttribute("aria-selected", String(b.dataset.tab === name)));
+  document.querySelectorAll("main section").forEach((s) => (s.hidden = s.id !== `tab-${name}`));
+  if (name === "backtest" && !backtestLoaded) { backtestLoaded = true; loadBacktest(); }
+}
+document.querySelectorAll("nav button").forEach((b) =>
+  b.addEventListener("click", () => showTab(b.dataset.tab)));
+
+/* ---------- autocomplete ---------- */
+let acTimer;
+function attachAutocomplete(input) {
+  input.addEventListener("input", () => {
+    clearTimeout(acTimer);
+    const q = input.value.trim();
+    if (q.length < 2) return;
+    acTimer = setTimeout(async () => {
+      try {
+        const hits = await api("/api/players", {q});
+        $("player-list").innerHTML = hits.map((h) =>
+          `<option value="${esc(h.name)}">${esc(h.seasons.length ? "auctions " + h.seasons.join(", ")
+            : "match data only")}</option>`).join("");
+      } catch { /* suggestions are optional */ }
+    }, 200);
+  });
+}
+attachAutocomplete($("v-player"));
+attachAutocomplete($("s-player"));
+
+/* ---------- value ---------- */
+function priceScale(v) {
+  const val = v.valuation, act = v.actual;
+  const pts = [v.base_price_crore, ...val.price_range_80pct_crore, val.expected_price_if_sold_crore,
+               val.fair_value_crore, act?.price_crore].filter((x) => x != null && x > 0);
+  const lo = Math.max(0.1, Math.min(...pts) / 1.4), hi = Math.max(...pts) * 1.4;
+  const pos = (x) => ((Math.log(x) - Math.log(lo)) / (Math.log(hi) - Math.log(lo))) * 100;
+  const [l, h] = val.price_range_80pct_crore;
+  let html = `<div class="scale"><div class="axis"></div>
+    <div class="band" style="left:${pos(l)}%;width:${Math.max(0.6, pos(h) - pos(l))}%"></div>`;
+  const mark = (x, color, text) => x == null ? "" :
+    `<div class="mark" style="left:${pos(x)}%;background:${color}"><span>${esc(text)}</span></div>`;
+  html += mark(val.fair_value_crore, "var(--mark-fair)", "fair");
+  html += mark(val.expected_price_if_sold_crore, "var(--mark-exp)", "expected");
+  if (act?.price_crore) html += mark(act.price_crore, "var(--mark-act)", "actual");
+  for (const t of [0.2, 0.5, 1, 2, 5, 10, 20, 50]) {
+    if (t >= lo && t <= hi) html += `<div class="tick" style="left:${pos(t)}%">${t}</div>`;
+  }
+  html += `</div><div class="legend">
+    <span><i style="background:var(--accent-soft);border:1px solid var(--accent)"></i>80% price range if sold</span>
+    <span><i style="background:var(--mark-exp)"></i>expected price</span>
+    <span><i style="background:var(--mark-fair)"></i>fair value (performance only)</span>
+    ${act?.price_crore ? '<span><i style="background:var(--mark-act)"></i>actual price</span>' : ""}
+    <span>crore, log scale</span></div>`;
+  return html;
+}
+
+function factorBar(f) {
+  const lg = Math.log(f), w = Math.min(50, Math.abs(lg) / Math.log(8) * 50);
+  const left = lg >= 0 ? 50 : 50 - w;
+  const color = lg >= 0 ? "var(--good)" : "var(--bad)";
+  return `<div class="bar"><div class="mid"></div>
+    <div class="fill" style="left:${left}%;width:${w}%;background:${color}"></div></div>`;
+}
+
+function renderValue(v) {
+  const p = v.performance, val = v.valuation;
+  const flags = [v.is_overseas ? "overseas" : "Indian", v.capped ? "capped" : "uncapped"].join(", ");
+  let outcome = "";
+  if (v.actual?.status) {
+    outcome = v.actual.status === "sold"
+      ? `Actual: <b>sold to ${esc(v.actual.team)} for ${cr(v.actual.price_crore)}</b>`
+      : "Actual: <b>went unsold</b>";
+    outcome = `<div class="outcome">${outcome}</div>`;
+  }
+  const perf = p.has_ipl_record
+    ? `${p.ipl_matches_before} IPL matches before this auction. Batting
+       <b>${num(p.batting_raa_per_100)}</b> and bowling <b>${num(p.bowling_raa_per_100)}</b> runs
+       above average per 100 balls; projected ${num(p.expected_balls_faced, 0)} balls faced and
+       ${num(p.expected_balls_bowled, 0)} bowled a season →
+       <b>${num(p.runs_above_replacement, 1)}</b> runs above replacement.`
+    : "No IPL record before this auction, so there is no fair value; the price estimate uses base price and attributes only.";
+  const [lo, hi] = val.price_range_80pct_crore;
+  const drivers = table(v.price_drivers, [
+    {label: "Feature", key: "feature"},
+    {label: "Value", num: true, get: (r) => num(r.value, 2)},
+    {label: "Bidding-war odds", num: true, get: (r) => `×${num(r.bidding_war_odds, 2)}`},
+    {label: "", html: true, get: (r) => factorBar(r.bidding_war_odds)},
+    {label: "Premium if contested", num: true, get: (r) => `×${num(r.premium_factor, 2)}`},
+    {label: "", html: true, get: (r) => factorBar(r.premium_factor)},
+  ]);
+  $("value-out").innerHTML = `<div class="card">
+    <h2>${esc(v.player)}</h2>
+    <div class="meta">${v.auction_season} auction · ${esc(v.role || "role n/a")} · ${flags} ·
+      base price ${cr(v.base_price_crore)}</div>
+    <div class="tiles">
+      <div class="tile"><div class="k">Fair value</div><div class="v">${cr(val.fair_value_crore)}</div>
+        <div class="s">performance only</div></div>
+      <div class="tile"><div class="k">Chance of being sold</div><div class="v">${pct(val.p_sold)}</div></div>
+      <div class="tile"><div class="k">Chance of a bidding war</div>
+        <div class="v">${pct(val.p_bidding_war_if_sold)}</div><div class="s">price above base, if sold</div></div>
+      <div class="tile"><div class="k">Expected price if sold</div>
+        <div class="v">${cr(val.expected_price_if_sold_crore)}</div>
+        <div class="s">80% range ${num(lo)}–${num(hi)} cr</div></div>
+    </div>
+    ${outcome}
+    ${priceScale(v)}
+    <h3>Performance</h3><p style="margin:0">${perf}</p>
+    <h3>What moved the price</h3>
+    <p class="meta" style="margin-top:0">Relative to an average auction entry
+      (${pct(v.average_entry.p_bidding_war)} chance of a bidding war, ×${num(v.average_entry.premium_if_contested)}
+      base if contested). Green raises the price, red lowers it.</p>
+    ${drivers}
+  </div>`;
+}
+
+$("value-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  run(e.submitter, $("value-out"), async () => renderValue(await api("/api/value", {
+    player: $("v-player").value.trim(), season: $("v-season").value,
+    base_price: $("v-base").value, overseas: $("v-overseas").value,
+    capped: $("v-capped").value, role: $("v-role").value,
+  })));
+});
+
+function openValuation(name, season) {
+  $("v-player").value = name;
+  $("v-season").value = String(season);
+  ["v-base", "v-overseas", "v-capped", "v-role"].forEach((id) => ($(id).value = ""));
+  showTab("value");
+  run(null, $("value-out"), async () => renderValue(await api("/api/value", {player: name, season})));
+}
+
+/* ---------- auction board ---------- */
+$("board-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  run(e.submitter, $("board-out"), async () => {
+    const season = $("b-season").value;
+    const b = await api("/api/auction-board", {season, sort: $("b-sort").value,
+      top: $("b-top").value, sold_only: $("b-sold").checked});
+    const t = b.model.train_seasons;
+    const rows = b.players;
+    const html = table(rows, [
+      {label: "Player", key: "player_name"},
+      {label: "Role", key: "role"},
+      {label: "Overseas", get: (r) => (r.is_overseas ? "yes" : "")},
+      {label: "Base", num: true, get: (r) => num(r.base_price_crore)},
+      {label: "RAR", num: true, get: (r) => num(r.rar, 1)},
+      {label: "Fair value", num: true, get: (r) => num(r.fair_value_crore)},
+      {label: "P(sold)", num: true, get: (r) => pct(r.p_sold)},
+      {label: "P(bidding war)", num: true, get: (r) => pct(r.p_bidding_war)},
+      {label: "Expected", num: true, get: (r) => num(r.expected_price_crore)},
+      {label: "Actual", num: true, html: true, get: (r) => {
+        if (r.status !== "sold") return '<span class="pill unsold">unsold</span>';
+        const cls = r.sold_price_crore > r.expected_price_crore * 1.5 ? "up"
+          : r.sold_price_crore < r.expected_price_crore / 1.5 ? "down" : "";
+        return `<span class="${cls}">${num(r.sold_price_crore)}</span>`;
+      }},
+      {label: "Team", key: "team"},
+    ], {onRow: true});
+    $("board-out").innerHTML = `<div class="card"><div class="meta" style="margin-bottom:8px">
+      ${esc(season)} auction · model trained on ${t[0]}–${t[t.length - 1]} ·
+      prices in crore · <span class="up">green</span>/<span class="down">red</span> = sold well
+      above/below expected</div>${html}</div>`;
+    bindRows($("board-out"), rows, (r) => openValuation(r.player_name, season));
+  });
+});
+
+/* ---------- leaderboards ---------- */
+$("leaders-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  run(e.submitter, $("leaders-out"), async () => {
+    const kind = $("l-kind").value;
+    const metric = $("l-metric").value === "rate" ? (kind === "batting" ? "strike_rate" : "economy")
+      : "raa_per_100";
+    const rows = await api("/api/leaderboard", {kind, metric, phase: $("l-phase").value,
+      min_balls: $("l-min").value, as_of: $("l-asof").value, top: 30});
+    const cols = [
+      {label: "#", get: (r) => rows.indexOf(r) + 1},
+      {label: "Player", key: "name"}, {label: "Last team", key: "last_team"},
+      {label: "Last season", key: "last_season"},
+      {label: "Balls", num: true, key: "balls"},
+      {label: metric === "raa_per_100" ? "Runs above avg / 100 balls"
+        : metric === "strike_rate" ? "Strike rate" : "Economy", num: true,
+       get: (r) => num(r[metric])},
+    ];
+    if (metric !== "raa_per_100") cols.push({label: "RAA / 100", num: true, get: (r) => num(r.raa_per_100)});
+    cols.push({label: "Confidence", key: "confidence"});
+    $("leaders-out").innerHTML = `<div class="card">${table(rows, cols, {onRow: true})}
+      <p class="hint">Click a player for their full stats.</p></div>`;
+    bindRows($("leaders-out"), rows, (r) => openStats(r.name));
+  });
+});
+
+/* ---------- player stats ---------- */
+const BAT = [["innings", "Inns"], ["runs", "Runs"], ["balls", "Balls"], ["outs", "Outs"],
+  ["average", "Avg"], ["strike_rate", "SR"], ["fours", "4s"], ["sixes", "6s"],
+  ["boundary_pct", "Bdry %"], ["dot_pct", "Dot %"], ["high_score", "HS"]];
+const BOWL = [["innings", "Inns"], ["overs", "Overs"], ["runs_conceded", "Runs"],
+  ["wickets", "Wkts"], ["economy", "Econ"], ["average", "Avg"], ["strike_rate", "SR"],
+  ["dot_pct", "Dot %"], ["boundary_pct", "Bdry %"]];
+const statCols = (spec, first) => [
+  ...(first ? [{label: first[1], key: first[0]}] : []),
+  ...spec.map(([k, l]) => ({label: l, num: true, get: (r) => r[k] ?? "–"}))];
+
+function renderStats(p) {
+  const tr = p.team_record_when_in_squad;
+  let html = `<div class="card"><h2>${esc(p.name)}</h2>
+    <div class="meta">${esc(p.role)} · last team ${esc(p.last_team)} · seasons ${esc(p.seasons_played)}
+      · ${p.matches} matches${tr.win_pct != null ? ` · team won ${tr.win_pct}% with them in the squad (context only)` : ""}</div>`;
+  for (const [kind, spec, rate] of [["batting", BAT, "strike_rate"], ["bowling", BOWL, "economy"]]) {
+    const s = p[kind];
+    if (!s.career) continue;
+    html += `<h3>${kind[0].toUpperCase() + kind.slice(1)}</h3>
+      ${table([s.career], statCols(spec))}
+      <h3 style="font-size:13px">Rating by phase (recency-weighted, shrunk)</h3>
+      ${table(s.rating, [{label: "Phase", key: "phase"}, {label: "Balls", num: true, key: "balls"},
+        {label: rate === "economy" ? "Economy" : "Strike rate", num: true, get: (r) => num(r[rate])},
+        {label: "League", num: true, get: (r) => num(r["league_" + rate])},
+        {label: "Runs above avg / 100", num: true, get: (r) => num(r.raa_per_100)},
+        {label: "Confidence", key: "confidence"}])}
+      <h3 style="font-size:13px">By phase</h3>${table(s.by_phase, statCols(spec, ["phase", "Phase"]))}
+      <h3 style="font-size:13px">By season</h3>${table(s.by_season, statCols(spec, ["season", "Season"]))}`;
+  }
+  $("stats-out").innerHTML = html + "</div>";
+}
+
+function openStats(name) {
+  $("s-player").value = name;
+  showTab("stats");
+  run(null, $("stats-out"), async () => renderStats(await api("/api/profile",
+    {player: name, as_of: $("s-asof").value})));
+}
+
+$("stats-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  run(e.submitter, $("stats-out"), async () => renderStats(await api("/api/profile",
+    {player: $("s-player").value.trim(), as_of: $("s-asof").value})));
+});
+
+/* ---------- backtest ---------- */
+function loadBacktest() {
+  run(null, $("backtest-out"), async () => {
+    const {metrics} = await api("/api/backtest");
+    const cols = [
+      {label: "Season", key: "season"}, {label: "Method", key: "method"},
+      {label: "Entries", num: true, key: "entries"}, {label: "Sold", num: true, key: "sold"},
+      {label: "Mean abs. error (cr)", num: true, get: (r) => num(r.mae_crore)},
+      {label: "Median abs. % error", num: true, get: (r) => num(r.median_abs_pct_error, 0)},
+      {label: "Within 2×", num: true, get: (r) => `${num(r.within_2x_pct, 0)}%`},
+      {label: "Rank corr.", num: true, get: (r) => num(r.spearman)},
+      {label: "AUC (sold)", num: true, get: (r) => num(r.auc_sold)},
+      {label: "Brier", num: true, get: (r) => num(r.brier_sold, 3)},
+      {label: "Fair-value rank corr.", num: true, get: (r) => num(r.fair_value_spearman)},
+    ];
+    const pooled = metrics.filter((m) => m.season === "all");
+    const seasons = metrics.filter((m) => m.season !== "all")
+      .sort((a, b) => a.season.localeCompare(b.season) || a.method.localeCompare(b.method));
+    $("backtest-out").innerHTML = `<div class="card"><h3 style="margin-top:0">All auctions pooled</h3>
+      ${table(pooled, cols)}<h3>By auction</h3>${table(seasons, cols)}</div>`;
+  });
+}
+
+/* ---------- start-up ---------- */
+(async () => {
+  try {
+    const m = await api("/api/meta");
+    $("meta").textContent = `v${m.version} · matches ${m.match_seasons[0]}–${m.match_seasons.at(-1)} ·
+      auctions ${m.auction_seasons[0]}–${m.auction_seasons.at(-1)}`;
+    const seasons = [...m.auction_seasons].reverse();
+    const opt = (s, label) => `<option value="${s}">${label ?? s}</option>`;
+    $("v-season").innerHTML += opt(m.next_auction, `${m.next_auction} (what-if)`) +
+      seasons.map((s) => opt(s)).join("");
+    $("b-season").innerHTML = seasons.filter((s) => s > m.auction_seasons[0]).map((s) => opt(s)).join("");
+    const matchSeasons = [...m.match_seasons].reverse().map((s) => opt(s)).join("");
+    $("l-asof").innerHTML += matchSeasons;
+    $("s-asof").innerHTML += matchSeasons;
+  } catch (e) {
+    $("value-out").innerHTML = `<div class="card error">Could not load data: ${esc(e.message)}<br>
+      Run <code>auctioniq build ipl</code> and <code>auctioniq auction-data</code> first.</div>`;
+  }
+})();
+</script>
+</body>
+</html>
